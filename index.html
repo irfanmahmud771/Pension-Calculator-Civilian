@@ -496,25 +496,7 @@
                                 </select>
                             </div>
 
-                            <!-- MOVED: Family Pension is now after BPS -->
-                            <div class="input-group">
-                               <label for="family-pension">Family Pension</label>
-                               <!-- Disabled by default -->
-                                <select id="family-pension" class="calc-input" disabled>
-                                    <option value="No" selected>No</option>
-                                    <option value="Yes">Yes</option>
-                                </select>
-                            </div>
-
-                            <!-- NEW: In Service Death (Hidden by default, shown if Family Pension is Yes) -->
-                            <div class="input-group" id="in-service-death-container" style="display: none;">
-                               <label for="in-service-death">In Service Death</label>
-                                <select id="in-service-death" class="calc-input">
-                                    <option value="No" selected>No</option>
-                                    <option value="Yes">Yes</option>
-                                </select>
-                            </div>
-
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:col-span-2">
                             <!-- UPDATED: Gross Pension field with toggle -->
                             <div class="input-group">
                                 <label for="gross-pension-ppo" class="flex justify-between items-center">
@@ -529,6 +511,62 @@
                                     <input type="text" id="gross-pension-ppo" class="calc-input" readonly disabled>
                                 </div>
                             </div>
+
+                            <!-- MOVED: Family Pension is now after BPS -->
+                            <div class="input-group">
+                               <label for="family-pension">Family Pension</label>
+                               <!-- Disabled by default -->
+                                <select id="family-pension" class="calc-input" disabled>
+                                    <option value="No" selected>No</option>
+                                    <option value="Yes">Yes</option>
+                                </select>
+                            </div>
+                            </div>
+
+
+                            <!-- NEW: Family pensioner details (shown together with Nature of Death when Family Pension is Yes) -->
+                            <div id="family-details-container" class="md:col-span-2" style="display: none; margin-bottom: 1.25rem;">
+                              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <!-- NEW: In Service Death (Hidden by default, shown if Family Pension is Yes) -->
+                            <div class="input-group" id="in-service-death-container">
+                               <label for="in-service-death">Nature of Death</label>
+                                <select id="in-service-death" class="calc-input">
+                                    <option value="No" selected>After Retirement</option>
+                                    <option value="Yes">During Service</option>
+                                </select>
+                            </div>
+                                <div class="input-group">
+                                    <label for="date-of-death">Date of Death</label>
+                                    <input type="date" id="date-of-death" class="calc-input" value="">
+                                </div>
+                                <div class="input-group">
+                                    <label for="family-pensioner-name">Family Pensioner Name</label>
+                                    <input type="text" id="family-pensioner-name" class="calc-input">
+                                </div>
+                                <div class="input-group">
+                                    <label for="family-pensioner-cnic">Family Pensioner CNIC No</label>
+                                    <input type="text" id="family-pensioner-cnic" class="calc-input" placeholder="00000-0000000-0" maxlength="15" inputmode="numeric">
+                                </div>
+                                <div class="input-group">
+                                    <label for="family-relation">Relation with Pensioner</label>
+                                    <select id="family-relation" class="calc-input">
+                                        <option value="" selected>Select Relation</option>
+                                        <option value="Widow">Widow</option>
+                                        <option value="Daughter">Daughter</option>
+                                        <option value="Son">Son</option>
+                                        <option value="Father">Father</option>
+                                        <option value="Mother">Mother</option>
+                                        <option value="Sister">Sister</option>
+                                    </select>
+                                </div>
+                                <div class="input-group">
+                                    <label for="family-dob">Date of Birth (DOB) Family</label>
+                                    <input type="date" id="family-dob" class="calc-input" value="">
+                                </div>
+                                </div>
+                                <div id="family-save-status" class="text-xs font-medium text-red-600 whitespace-pre-line mt-2" style="display:none;" data-no-i18n></div>
+                            </div>
+
                         </div>
                     </form>
                 </div>
@@ -1107,7 +1145,13 @@
                             data-basic-pay="${entry.basic_pay ?? ''}"
                             data-personnel-pay="${entry.personnel_pay ?? ''}"
                             data-qualification-pay="${entry.qualification_pay ?? ''}"
-                            data-other-pay="${entry.other_pay ?? ''}">
+                            data-other-pay="${entry.other_pay ?? ''}"
+                            data-nature-of-death="${escAttr(entry.nature_of_death)}"
+                            data-date-of-death="${escAttr(entry.date_of_death)}"
+                            data-family-pensioner-name="${escAttr(entry.family_pensioner_name)}"
+                            data-family-pensioner-cnic="${escAttr(entry.family_pensioner_cnic)}"
+                            data-family-relation="${escAttr(entry.family_relation)}"
+                            data-family-dob="${escAttr(entry.family_dob)}">
                             Load this Data
                         </button>
                         <!-- NEW: Delete Single Log Button -->
@@ -1208,6 +1252,16 @@
                 qualification_pay: log_qualification_pay,
                 other_pay: log_other_pay,
 
+                // Family pensioner details (needs the new columns in the 'logs' table - see SQL)
+                nature_of_death: (familyPensionInput.value === 'Yes'
+                    ? (inServiceDeathInput && inServiceDeathInput.value === 'Yes' ? 'During Service' : 'After Retirement')
+                    : ''),
+                date_of_death: (document.getElementById('date-of-death')?.value || ''),
+                family_pensioner_name: (document.getElementById('family-pensioner-name')?.value || '').trim(),
+                family_pensioner_cnic: (document.getElementById('family-pensioner-cnic')?.value || '').trim(),
+                family_relation: (document.getElementById('family-relation')?.value || '').trim(),
+                family_dob: (document.getElementById('family-dob')?.value || ''),
+
                 // Output Fields (Total Payable is calculated after increases/medical)
                 pension_current: payableCurrentRaw, // Stored as NUMERIC
                 pension_restored: payableRestoredRaw, // Stored as NUMERIC
@@ -1217,37 +1271,61 @@
             try {
                 // Persist directly to Supabase.
                 // Primary path: upsert by CNIC when a unique constraint exists.
-                let saveError = null;
-                const { error: upsertError } = await supabaseClient
-                    .from('logs')
-                    .upsert(logEntry, { onConflict: 'cnic' });
-
-                saveError = upsertError;
-
-                // If DB does not have a unique index on CNIC, fallback to update-or-insert in Supabase.
-                if (saveError) {
-                    const cnicVariants = [log_cnic];
-                    if (log_cnic_digits_only) {
-                        cnicVariants.push(log_cnic_digits_only);
-                    }
-
-                    const { data: updateRows, error: updateError } = await supabaseClient
+                const persistEntry = async (entry) => {
+                    let saveError = null;
+                    const { error: upsertError } = await supabaseClient
                         .from('logs')
-                        .update(logEntry)
-                        .in('cnic', cnicVariants)
-                        .select('id')
-                        .limit(1);
+                        .upsert(entry, { onConflict: 'cnic' });
 
-                    if (updateError) {
-                        saveError = updateError;
-                    } else if (Array.isArray(updateRows) && updateRows.length > 0) {
-                        saveError = null;
-                    } else {
-                        const { error: insertError } = await supabaseClient
+                    saveError = upsertError;
+
+                    // If DB does not have a unique index on CNIC, fallback to update-or-insert in Supabase.
+                    if (saveError) {
+                        const cnicVariants = [log_cnic];
+                        if (log_cnic_digits_only) {
+                            cnicVariants.push(log_cnic_digits_only);
+                        }
+
+                        const { data: updateRows, error: updateError } = await supabaseClient
                             .from('logs')
-                            .insert(logEntry);
-                        saveError = insertError;
+                            .update(entry)
+                            .in('cnic', cnicVariants)
+                            .select('id')
+                            .limit(1);
+
+                        if (updateError) {
+                            saveError = updateError;
+                        } else if (Array.isArray(updateRows) && updateRows.length > 0) {
+                            saveError = null;
+                        } else {
+                            const { error: insertError } = await supabaseClient
+                                .from('logs')
+                                .insert(entry);
+                            saveError = insertError;
+                        }
                     }
+
+                    return saveError;
+                };
+
+                let saveError = await persistEntry(logEntry);
+                if (!saveError) {
+                    const famStatusOk = document.getElementById('family-save-status');
+                    if (famStatusOk) famStatusOk.style.display = 'none';   // saved with the new columns
+                }
+
+                // If the new family columns have not been added to Supabase yet, save without them so nothing breaks.
+                const newColsPattern = /nature_of_death|date_of_death|family_pensioner_name|family_pensioner_cnic|family_relation|family_dob/;
+                if (saveError && newColsPattern.test(`${saveError.message || ''} ${saveError.details || ''}`)) {
+                    console.warn('Family columns missing in Supabase; saved without them. Run the SQL to add them.', saveError);
+                    const famStatus = document.getElementById('family-save-status');
+                    if (famStatus) {
+                        famStatus.textContent = 'Family details were NOT saved to Supabase.\n' + (saveError.message || '') + '\nRun add_family_columns.sql in the Supabase SQL Editor (then wait a few seconds).';
+                        famStatus.style.display = 'block';
+                    }
+                    const legacyEntry = { ...logEntry };
+                    ['nature_of_death', 'date_of_death', 'family_pensioner_name', 'family_pensioner_cnic', 'family_relation', 'family_dob'].forEach(k => delete legacyEntry[k]);
+                    saveError = await persistEntry(legacyEntry);
                 }
 
                 if (saveError) throw saveError;
@@ -1565,6 +1643,10 @@
             if (modal) modal.classList.add('visible');
         }
 
+        function escAttr(v) {
+            return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
         function applyLogDataToForm(data) {
             const pensionerNameInput = document.getElementById('pensioner-name');
             const cnicInput = document.getElementById('cnic');
@@ -1609,6 +1691,17 @@
                 inServiceDeathVal = 'Yes';
             }
             familyPensionInput.value = familyVal;
+
+            // Family pensioner details
+            const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+            setVal('date-of-death', data.date_of_death ?? data.dateOfDeath);
+            setVal('family-pensioner-name', data.family_pensioner_name ?? data.familyPensionerName);
+            setVal('family-pensioner-cnic', data.family_pensioner_cnic ?? data.familyPensionerCnic);
+            setVal('family-relation', data.family_relation ?? data.familyRelation);
+            setVal('family-dob', data.family_dob ?? data.familyDob);
+            const savedNature = data.nature_of_death ?? data.natureOfDeath;
+            if (savedNature === 'During Service') inServiceDeathVal = 'Yes';
+            else if (savedNature === 'After Retirement') inServiceDeathVal = 'No';
 
             const linkCheckbox = document.getElementById('link-gross-pension');
             const payFieldMap = {
@@ -1945,6 +2038,21 @@
             const netByYearCurrent = {}; // New object to capture net values by year for Medical Allowance formula
             const netByYearRestored = {};
 
+            // FAMILY PENSION: only ONE minimum pension applies - the latest one whose date falls on/before the
+            // pensioner's date of death. (If no date of death is entered, the existing behaviour is kept.)
+            let familyMinPensionYear = null;
+            const deathDateForMinPension = isFamilyPension ? parseDate(document.getElementById('date-of-death')?.value || '') : null;
+            if (isFamilyPension && deathDateForMinPension) {
+                familyMinPensionYear = 0; // 0 = no minimum pension falls before the date of death
+                pensionIncreases.forEach(entry => {
+                    if (!minPensionData[entry.year]) return;
+                    const effectiveDate = parseDate(entry.from);
+                    if (effectiveDate && effectiveDate <= deathDateForMinPension && entry.year > familyMinPensionYear) {
+                        familyMinPensionYear = entry.year;
+                    }
+                });
+            }
+
             pensionIncreases.forEach(item => {
                 const row = tbody.insertRow();
                 const fromDate = parseDate(item.from);
@@ -2027,7 +2135,9 @@
 
                 const minPensionSelf = minPensionData[year] ? minPensionData[year].self : 0;
                 const minPensionFamily = minPensionData[year] ? minPensionData[year].family : 0;
-                const applicableMinPension = isFamilyPension ? minPensionFamily : minPensionSelf;
+                const applicableMinPension = isFamilyPension
+                    ? ((familyMinPensionYear === null || year === familyMinPensionYear) ? minPensionFamily : 0)
+                    : minPensionSelf;
                 let minPensionAppliedCurrent = false;
                 let minPensionAppliedRestored = false;
 
@@ -2642,6 +2752,8 @@
             familyPensionInput.disabled = !coreInputsEnabled;
 
             // Toggle In Service Death visibility
+            const familyDetailsContainer = document.getElementById('family-details-container');
+            if (familyDetailsContainer) familyDetailsContainer.style.display = familyPensionInput.value === 'Yes' ? 'block' : 'none';
             if (familyPensionInput.value === 'Yes') {
                 if (inServiceDeathContainer) inServiceDeathContainer.style.display = 'block';
                 if (inServiceDeathInput) inServiceDeathInput.disabled = !coreInputsEnabled;
@@ -3190,7 +3302,16 @@
             'BPS (Basic Pay Scale)': 'بی پی ایس (بنیادی پے اسکیل)',
             'Select BPS': 'بی پی ایس منتخب کریں',
             'Family Pension': 'فیملی پنشن',
-            'In Service Death': 'دورانِ سروس وفات',
+            'Nature of Death': 'وفات کی نوعیت',
+            'Select Relation': 'رشتہ منتخب کریں',
+            'Widow': 'بیوہ', 'Daughter': 'بیٹی', 'Son': 'بیٹا', 'Father': 'والد', 'Mother': 'والدہ', 'Sister': 'بہن',
+            'During Service': 'دورانِ سروس',
+            'After Retirement': 'ریٹائرمنٹ کے بعد',
+            'Date of Death': 'تاریخ وفات',
+            'Family Pensioner Name': 'فیملی پنشنر کا نام',
+            'Family Pensioner CNIC No': 'فیملی پنشنر کا شناختی کارڈ نمبر',
+            'Relation with Pensioner': 'پنشنر سے رشتہ',
+            'Date of Birth (DOB) Family': 'تاریخ پیدائش (DOB) فیملی',
             'Yes': 'ہاں',
             'No': 'نہیں',
             'Gross Pension': 'مجموعی پنشن',
@@ -3384,6 +3505,20 @@
     })();
     </script>
     <!-- ====================================================================== -->
+    <!-- Family pensioner CNIC auto-format (00000-0000000-0) -->
+    <script>
+    (function () {
+        const el = document.getElementById('family-pensioner-cnic');
+        if (!el) return;
+        el.addEventListener('input', () => {
+            const d = el.value.replace(/\D/g, '').slice(0, 13);
+            let out = d;
+            if (d.length > 12) out = d.slice(0, 5) + '-' + d.slice(5, 12) + '-' + d.slice(12);
+            else if (d.length > 5) out = d.slice(0, 5) + '-' + d.slice(5);
+            el.value = out;
+        });
+    })();
+    </script>
     <!-- URDU NAME DISPLAY (display-only; the typed/saved Name value is never changed) -->
     <!-- ====================================================================== -->
     <script>
