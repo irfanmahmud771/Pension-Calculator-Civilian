@@ -334,6 +334,12 @@
             #restoration-bar-wrap .value { font-size: 1rem; }
         }
         /* --- End Mobile Styles --- */
+        /* Version line: between the counters on larger screens, under them on mobile */
+        .app-version-mobile { display: none; }
+        @media (max-width: 768px) {
+            .app-version-desktop { display: none; }
+            .app-version-mobile { display: block; }
+        }
         /* --- Language toggle (English / Urdu) --- */
         /* Same look as the Pension Airmen app: emerald button, top-right */
         #lang-toggle-btn {
@@ -782,12 +788,16 @@
         </div>
 
         <!-- Total Logs and Total Visits Display -->
-        <div class="flex justify-between mt-4" id="log-counters-wrapper">
+        <div class="flex justify-between items-center mt-4" id="log-counters-wrapper">
              <!-- MOVED: Logs counter is left-aligned by justify-between -->
              <p id="log-counter-wrapper" class="text-sm font-medium text-gray-600">Total Logs: <span id="log-count" class="font-bold text-gray-800">0</span></p>
+             <!-- App version: centred between the two counters (desktop / tablet) -->
+             <p id="app-version" class="app-version-desktop text-center text-xs font-medium text-gray-500">Version 3.2.2 updated on 03-Dec-2026 04:19 Hrs</p>
              <!-- Visits counter is right-aligned by justify-between -->
              <p id="visit-counter-wrapper" class="text-sm font-medium text-gray-600">Total Visits: <span id="visit-count" class="font-bold text-gray-800">0</span></p>
         </div>
+        <!-- App version: shown under the counters (mobile only). Update the version number and date/time on every change; the last digit goes up to 9, then carries. -->
+        <p id="app-version-mobile" class="app-version-mobile text-center text-xs font-medium text-gray-500 mt-1">Version 3.2.2 updated on 03-Dec-2026 04:19 Hrs</p>
 
         <!-- Calculation Log -->
         <div class="card mt-2" id="log-wrapper">
@@ -3413,6 +3423,7 @@
             const trail = s.slice(s.indexOf(t) + t.length);
             if (Object.prototype.hasOwnProperty.call(dict, t)) return lead + dict[t] + trail;
             let r = t
+                .replace(/^Version ([\d.]+) updated on (.+?) Hrs$/, 'ورژن $1 — اپڈیٹ: $2 بجے')
                 .replace(/\(Age /g, '(عمر ')
                 .replace(/\b(\d+) Y (\d+) M\b/g, '$1 سال $2 ماہ')
                 .replace(/\b(\d+) Years?\b/g, '$1 سال')
