@@ -2297,7 +2297,14 @@
 
                 // Table row population remains the same...
                 row.insertCell().textContent = year;
-                row.insertCell().textContent = percentageToDisplay;
+                const percentCell = row.insertCell();
+                if (minPensionAppliedCurrent || minPensionAppliedRestored) {
+                    // Minimum pension applied this year: show "Minimum" instead of the percentage (same style as the Net cell)
+                    percentCell.textContent = 'Minimum';
+                    percentCell.classList.add('text-blue-600', 'font-bold');
+                } else {
+                    percentCell.textContent = percentageToDisplay;
+                }
                 // MODIFIED: Base Line is only shown from 2025 onwards
                 row.insertCell().textContent = year >= 2025 ? baseLineDisplayCurrent : '-';
                 row.insertCell().textContent = isIncreaseCalculatedCurrent ? formatCurrency(currentIncreaseValue, false, true) : '-';
@@ -3355,6 +3362,7 @@
             'Base Line': 'بیس لائن',
             'Increase': 'اضافہ',
             'Net': 'نیٹ',
+            'Minimum': 'کم از کم',
             'CONDITIONAL': 'مشروط',
             'Total Logs:': 'کل لاگز:',
             'Total Visits:': 'کل وزٹس:',
