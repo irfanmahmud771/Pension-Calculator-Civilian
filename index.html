@@ -562,6 +562,7 @@
                                 <div class="input-group">
                                     <label for="family-dob">Date of Birth (DOB) Family</label>
                                     <input type="date" id="family-dob" class="calc-input" value="">
+                                    <div id="family-dob-display" class="text-xs text-gray-500 mt-1"></div>
                                 </div>
                                 </div>
                                 <div id="family-save-status" class="text-xs font-medium text-red-600 whitespace-pre-line mt-2" style="display:none;" data-no-i18n></div>
@@ -2456,10 +2457,23 @@
             const bpsValue = parseInt(bpsInput.value); // Parse BPS value as integer
             const isFamilyPension = familyPensionInput.value === 'Yes';
 
+            // Age under Date of Birth = completed age as of TODAY (independent of retirement date or any other logic)
+            const ageTodayDate = parseDate(getTodayDateString());
             const dobDisplayText = dobDate
-                ? `${formatDateDisplay(dobDate)}${sosDate ? ` (Age ${formatCompactAgeFromDates(dobDate, sosDate)})` : ''}`
+                ? `${formatDateDisplay(dobDate)} (Age ${formatCompactAgeFromDates(dobDate, ageTodayDate)})`
                 : formatDateDisplay(dobDate);
             document.getElementById('dob-display').textContent = dobDisplayText;
+
+            // Same pattern for Date of Birth (DOB) Family: date + completed age as of today
+            const familyDobDisplayEl = document.getElementById('family-dob-display');
+            if (familyDobDisplayEl) {
+                const familyDobDate = parseDate(document.getElementById('family-dob')?.value || '');
+                let familyDobText = formatDateDisplay(familyDobDate);
+                if (familyDobDate) {
+                    familyDobText += ` (Age ${formatCompactAgeFromDates(familyDobDate, ageTodayDate)})`;
+                }
+                familyDobDisplayEl.textContent = familyDobText;
+            }
             document.getElementById('doj-display').textContent = formatDateDisplay(dojDate);
             document.getElementById('sos-display').textContent = formatDateDisplay(sosDate);
 
