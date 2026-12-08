@@ -792,12 +792,12 @@
              <!-- MOVED: Logs counter is left-aligned by justify-between -->
              <p id="log-counter-wrapper" class="text-sm font-medium text-gray-600">Total Logs: <span id="log-count" class="font-bold text-gray-800">0</span></p>
              <!-- App version: centred between the two counters (desktop / tablet) -->
-             <p id="app-version" class="app-version-desktop text-center text-xs font-medium text-gray-500">Version 3.2.2 updated on 03-Dec-2026 04:19 Hrs</p>
+             <p id="app-version" class="app-version-desktop text-center text-xs font-medium text-gray-500">Version 3.5.2.2 updated on 09-Dec-2026 00:19 Hrs</p>
              <!-- Visits counter is right-aligned by justify-between -->
              <p id="visit-counter-wrapper" class="text-sm font-medium text-gray-600">Total Visits: <span id="visit-count" class="font-bold text-gray-800">0</span></p>
         </div>
         <!-- App version: shown under the counters (mobile only). Update the version number and date/time on every change; the last digit goes up to 9, then carries. -->
-        <p id="app-version-mobile" class="app-version-mobile text-center text-xs font-medium text-gray-500 mt-1">Version 3.2.2 updated on 03-Dec-2026 04:19 Hrs</p>
+        <p id="app-version-mobile" class="app-version-mobile text-center text-xs font-medium text-gray-500 mt-1">Version 3.5.2.2 updated on 09-Dec-2026 00:19 Hrs</p>
 
         <!-- Calculation Log -->
         <div class="card mt-2" id="log-wrapper">
@@ -2376,16 +2376,44 @@
             return `${completedAge.years} Y ${completedAge.months} M`;
         }
 
+        // Completed years / months / days between two UTC dates
+        function getCompletedYearsMonthsDays(startDate, endDate) {
+            const ym = getCompletedYearsMonths(startDate, endDate);
+            if (!ym) return null;
+            const totalMonths = ym.years * 12 + ym.months;
+            const anchorYear = startDate.getUTCFullYear() + Math.floor((startDate.getUTCMonth() + totalMonths) / 12);
+            const anchorMonth = (startDate.getUTCMonth() + totalMonths) % 12;
+            const daysInAnchorMonth = new Date(Date.UTC(anchorYear, anchorMonth + 1, 0)).getUTCDate();
+            const anchor = Date.UTC(anchorYear, anchorMonth, Math.min(startDate.getUTCDate(), daysInAnchorMonth));
+            const days = Math.max(0, Math.round((endDate.getTime() - anchor) / 86400000));
+            return { years: ym.years, months: ym.months, days };
+        }
+
+        // Builds "2 Years, 11 Months, 10 Days"; units with a 0 value are left out
+        function joinNonZeroParts(parts, emptyText) {
+            const text = parts
+                .filter(([value]) => value > 0)
+                .map(([value, unit]) => `${value} ${unit}${value === 1 ? '' : 's'}`)
+                .join(', ');
+            return text || emptyText;
+        }
+
+        // Age on Pension Restoration: years and months, zero values not shown
         function formatYearsMonthsFromDates(startDate, endDate) {
             const completedAge = getCompletedYearsMonths(startDate, endDate);
             if (!completedAge) {
                 return 'N/A';
             }
+            return joinNonZeroParts([[completedAge.years, 'Year'], [completedAge.months, 'Month']], '0 Months');
+        }
 
-            const yearsString = `${completedAge.years} Years`;
-            const monthsString = completedAge.months === 1 ? ', 1 Month' : completedAge.months > 1 ? `, ${completedAge.months} Months` : '';
-
-            return yearsString + monthsString;
+        // Period Remaining in Restoration: years, months and days, zero values not shown
+        function formatYearsMonthsDaysFromDates(startDate, endDate) {
+            const period = getCompletedYearsMonthsDays(startDate, endDate);
+            if (!period) {
+                return 'N/A';
+            }
+            return joinNonZeroParts([[period.years, 'Year'], [period.months, 'Month'], [period.days, 'Day']], '0 Days');
         }
 
         function resetMedicalAllowanceOutputs() {
@@ -2553,7 +2581,7 @@
 
             const today = parseDate(getTodayDateString());
             const remainingRestorationDisplay = restorationDate && restorationDate > today
-                ? formatYearsMonthsFromDates(today, restorationDate)
+                ? formatYearsMonthsDaysFromDates(today, restorationDate)
                 : 'Completed';
             document.getElementById('period-remaining-restoration-output').textContent = restorationDate ? remainingRestorationDisplay : 'N/A';
 
@@ -3428,6 +3456,7 @@
                 .replace(/\b(\d+) Y (\d+) M\b/g, '$1 سال $2 ماہ')
                 .replace(/\b(\d+) Years?\b/g, '$1 سال')
                 .replace(/\b(\d+) Months?\b/g, '$1 ماہ')
+                .replace(/\b(\d+) Days?\b/g, '$1 دن')
                 .replace(/Rs\.\s*([\d,]+(?:\.\d+)?)/g, '$1 روپے')
                 .replace(/\b(\d{2})-(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)-(\d{4})\b/g,
                     (m, d, mon, y) => d + '-' + months[mon] + '-' + y);
@@ -4261,6 +4290,88 @@ ullah,allah=اللہ
         const langBtn = document.getElementById('lang-toggle-btn');
         if (langBtn) langBtn.addEventListener('click', () => setTimeout(update, 0));
         update();
+    })();
+    </script>
+    <!-- ====================================================================== -->
+    <!-- NEW-VERSION CHECK: compares the version shown on this page with the one on the server -->
+    <!-- and loads the new site automatically when a newer version has been published.      -->
+    <!-- ====================================================================== -->
+    <script>
+    (function () {
+        const versionEl = document.getElementById('app-version');
+        if (!versionEl) return;
+        const toParts = (text) => {
+            const m = /(\d+(?:\.\d+){1,3})/.exec(text || '');
+            return m ? m[1].split('.').map(Number) : null;
+        };
+        const currentParts = toParts(versionEl.textContent);   // read once, before any translation
+        if (!currentParts) return;
+        const isNewer = (a, b) => {   // is version a newer than version b?
+            for (let i = 0; i < Math.max(a.length, b.length); i++) {
+                const x = a[i] || 0, y = b[i] || 0;
+                if (x !== y) return x > y;
+            }
+            return false;
+        };
+
+        let checking = false, lastCheck = 0, updating = false;
+
+        function showUpdateBanner(version) {
+            const bar = document.createElement('div');
+            bar.setAttribute('data-no-i18n', '');
+            bar.textContent = 'New version ' + version + ' available. Updating...';
+            bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#059669;color:#fff;text-align:center;padding:0.5rem;font:600 0.875rem Inter,sans-serif;';
+            document.body.appendChild(bar);
+        }
+
+        async function loadNewSite(version) {
+            if (updating) return;
+            updating = true;
+            try {
+                // never retry the same version twice in one session (avoids a reload loop if a cache lags behind)
+                if (sessionStorage.getItem('pc-updated-to') === version) { updating = false; return; }
+                sessionStorage.setItem('pc-updated-to', version);
+            } catch (e) { /* storage not available: continue */ }
+            showUpdateBanner(version);
+            try {
+                if ('caches' in window) {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map(k => caches.delete(k)));
+                }
+                if ('serviceWorker' in navigator) {
+                    const regs = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(regs.map(r => r.update().catch(() => {})));
+                }
+            } catch (e) { /* ignore and reload anyway */ }
+            setTimeout(() => window.location.reload(), 800);
+        }
+
+        async function checkForNewVersion() {
+            if (checking || updating || !navigator.onLine) return;
+            if (!/^https?:$/.test(window.location.protocol)) return;   // not served from a website (e.g. a local file)
+            checking = true;
+            lastCheck = Date.now();
+            try {
+                const url = window.location.pathname + '?versioncheck=' + Date.now();
+                const res = await fetch(url, { cache: 'no-store' });
+                if (!res.ok) return;
+                const html = await res.text();
+                const m = /id="app-version"[^>]*>\s*Version\s+(\d+(?:\.\d+){1,3})/.exec(html);
+                if (!m) return;
+                const remoteParts = m[1].split('.').map(Number);
+                if (isNewer(remoteParts, currentParts)) loadNewSite(m[1]);
+            } catch (e) {
+                /* offline or blocked: try again later */
+            } finally {
+                checking = false;
+            }
+        }
+
+        setTimeout(checkForNewVersion, 3000);                         // shortly after the page opens
+        setInterval(checkForNewVersion, 10 * 60 * 1000);              // every 10 minutes while open
+        document.addEventListener('visibilitychange', () => {         // when the person returns to the app
+            if (document.visibilityState === 'visible' && Date.now() - lastCheck > 60 * 1000) checkForNewVersion();
+        });
     })();
     </script>
 </body>

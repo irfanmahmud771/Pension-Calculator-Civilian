@@ -56,6 +56,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Version-check requests from the page: always go to the network and are never stored in the cache.
+  if (requestUrl.searchParams.has('versioncheck')) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   // Network-first for app shell so installed clients pick up the latest version whenever they open online.
   if (isAppShellAsset(requestUrl)) {
     event.respondWith(
